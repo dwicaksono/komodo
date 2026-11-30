@@ -24,5 +24,14 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# build output
+dist/
+
+# agent / editor tooling
+.agents/
+.claude/
+.hermes/
+.qwen/
+
 # misc
 .DS_Store

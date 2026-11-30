@@ -1,0 +1,49 @@
+# agent / editor tooling (not part of the app)
+.agents/
+.claude/
+.hermes/
+.qwen/
+.cursor/
+.aider/
+.continue/
+.windsurf/
+.vscode/
+.idea/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+QWEN.md
+skills-lock.json
+
+# git & vcs
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# deps & build output (installed inside the image)
+node_modules/
+dist/
+build/
+coverage/
+.yarn/
+.pnpm-store/
+
+# env & secrets
+.env
+.env.*
+*.pem
+*.key
+
+# logs & local state
+logs/
+*.log
+*.tmp
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore
