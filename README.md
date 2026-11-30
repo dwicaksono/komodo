@@ -1,6 +1,6 @@
 # komodo
 
-A minimal Hono server with an echo Telegram bot webhook.
+A minimal Hono server with an AI Telegram bot webhook (DeepSeek via the AI SDK).
 
 ## Setup
 
@@ -16,14 +16,23 @@ Variables (`.env` locally, service variables on Railway):
 | --- | --- |
 | `TELEGRAM_BOT_TOKEN` | Bot token from [@BotFather](https://t.me/BotFather) |
 | `TELEGRAM_WEBHOOK_SECRET` | Optional secret, echoed back in `X-Telegram-Bot-Api-Secret-Token` |
+| `DEEPSEEK_API_KEY` | DeepSeek key from the [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
+| `DEEPSEEK_MODEL` | Optional model id, defaults to the cheap `deepseek-flash` |
 | `PORT` | HTTP port, defaults to `3000` |
 
 ## Telegram webhook
 
 `POST /telegram/webhook` receives one JSON-serialized
-[`Update`](https://core.telegram.org/bots/api#update) per request and echoes the
-message back to the chat it came from: `text`/`caption` via `sendMessage`
-(chunked at 4096 characters), any other message type via `copyMessage`.
+[`Update`](https://core.telegram.org/bots/api#update) per request and answers the
+message with a generated reply: `text`/`caption` is sent to
+[`deepseek-flash`](https://ai-sdk.dev/providers/ai-sdk-providers/deepseek) through
+[`generateText`](https://ai-sdk.dev/docs/reference/ai-sdk-core/generate-text), and
+the answer comes back via `sendMessage` (chunked at 4096 characters). While the
+model is working the bot sends a `typing` chat action. Non-text messages get a
+short "text only" notice.
+
+The webhook answers `200` right away and generates in the background, so a slow
+model response never makes Telegram retry the update.
 
 Requests whose `X-Telegram-Bot-Api-Secret-Token` header does not match
 `TELEGRAM_WEBHOOK_SECRET` get `401`. If the variable is unset or empty the check

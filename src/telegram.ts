@@ -1,9 +1,20 @@
 import { Hono } from 'hono'
+import { generateText } from 'ai'
+import { deepSeek } from '@ai-sdk/deepseek'
 import { timingSafeEqual } from 'node:crypto'
 
 const TELEGRAM_API = 'https://api.telegram.org'
 const MAX_TEXT_LENGTH = 4096
 const SECRET_HEADER = 'X-Telegram-Bot-Api-Secret-Token'
+
+// Cheapest/fastest DeepSeek model. `deepseek-chat` and `deepseek-reasoner` are retired.
+const DEFAULT_MODEL_ID = 'deepseek-flash'
+const REPLY_TOKEN_LIMIT = 1024
+const SYSTEM_PROMPT =
+  'You are Komodo, a friendly assistant answering messages in a Telegram chat. ' +
+  'Be concise and conversational, and keep replies short enough to read on a phone. ' +
+  'Reply in plain text: no Markdown tables or headings.'
+const FALLBACK_TEXT = 'Sorry, I could not come up with a reply just now. Please try again in a moment.'
 
 /** The subset of the Telegram Bot API objects this bot needs. */
 export type TelegramChat = {
@@ -75,7 +86,7 @@ export function splitText(text: string, limit = MAX_TEXT_LENGTH): string[] {
 }
 
 /** Send text back to the chat it came from. */
-export async function sendEcho(chatId: number, text: string): Promise<void> {
+export async function sendText(chatId: number, text: string): Promise<void> {
   for (const chunk of splitText(text)) {
     await callTelegram('sendMessage', {
       chat_id: chatId,
@@ -85,23 +96,51 @@ export async function sendEcho(chatId: number, text: string): Promise<void> {
   }
 }
 
-/** Echo a message with no text (photo, sticker, voice, ...) by copying it. */
-export async function copyEcho(chatId: number, messageId: number): Promise<void> {
-  await callTelegram('copyMessage', {
-    chat_id: chatId,
-    from_chat_id: chatId,
-    message_id: messageId,
-  })
+/** Best-effort typing indicator so a waiting user sees something happening. */
+export async function sendTyping(chatId: number): Promise<void> {
+  try {
+    await callTelegram('sendChatAction', { chat_id: chatId, action: 'typing' })
+  } catch (error) {
+    console.error('Failed to send typing action', chatId, error)
+  }
 }
 
-/** Echo the text or media of one incoming message. */
-export async function echoMessage(message: TelegramMessage): Promise<void> {
-  const text = message.text ?? message.caption
-  if (typeof text === 'string' && text.length > 0) {
-    await sendEcho(message.chat.id, text)
+/** Ask the model for a reply to one message. */
+export async function generateReply(text: string): Promise<string> {
+  const { text: reply } = await generateText({
+    model: deepSeek(process.env.DEEPSEEK_MODEL || DEFAULT_MODEL_ID),
+    instructions: SYSTEM_PROMPT,
+    prompt: text,
+    maxOutputTokens: REPLY_TOKEN_LIMIT,
+    // Thinking is explicit here so the cheap model replies fast and with a predictable cost.
+    providerOptions: {
+      deepseek: { thinking: { type: 'disabled' } },
+    },
+  })
+  return reply.trim()
+}
+
+/** Answer one incoming message with a generated reply. */
+export async function replyToMessage(message: TelegramMessage): Promise<void> {
+  const chatId = message.chat.id
+  const text = (message.text ?? message.caption ?? '').trim()
+
+  if (!text) {
+    await sendText(chatId, 'I can only answer text messages for now.')
     return
   }
-  await copyEcho(message.chat.id, message.message_id)
+
+  await sendTyping(chatId)
+
+  let reply: string
+  try {
+    reply = await generateReply(text)
+  } catch (error) {
+    console.error('Failed to generate a reply', message.message_id, error)
+    reply = FALLBACK_TEXT
+  }
+
+  await sendText(chatId, reply.length > 0 ? reply : FALLBACK_TEXT)
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -135,13 +174,18 @@ telegram.post('/webhook', async (c) => {
 
   const message = update.message ?? update.edited_message ?? update.channel_post ?? update.edited_channel_post
 
-  // Always answer 2XX: a non-2XX makes Telegram retry the same update.
+  // Always answer 2XX: a non-2XX makes Telegram retry the same update. Generation can
+  // take a while, so it runs after the response instead of blocking it.
   if (!message) return c.json({ ok: true })
 
+  const work = replyToMessage(message).catch((error) => {
+    console.error('Failed to answer update', update.update_id, error)
+  })
+
   try {
-    await echoMessage(message)
-  } catch (error) {
-    console.error('Failed to echo update', update.update_id, error)
+    c.executionCtx.waitUntil(work)
+  } catch {
+    // No ExecutionContext (plain Node server): the promise keeps running on its own.
   }
 
   return c.json({ ok: true })
