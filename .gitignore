@@ -32,7 +32,6 @@ dist/
 .claude/
 .hermes/
 .qwen/
-skills-lock.json
 
 # misc
 .DS_Store
