@@ -27,6 +27,9 @@ lerna-debug.log*
 # build output
 dist/
 
+# trigger.dev
+.trigger
+
 # agent / editor tooling
 .agents/
 .claude/

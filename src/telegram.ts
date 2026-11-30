@@ -14,7 +14,7 @@ const SYSTEM_PROMPT =
   'You are Komodo, a friendly assistant answering messages in a Telegram chat. ' +
   'Be concise and conversational, and keep replies short enough to read on a phone. ' +
   'Reply in plain text: no Markdown tables or headings.'
-const FALLBACK_TEXT = 'Sorry, I could not come up with a reply just now. Please try again in a moment.'
+export const FALLBACK_TEXT = 'Sorry, I could not come up with a reply just now. Please try again in a moment.'
 
 /** The subset of the Telegram Bot API objects this bot needs. */
 export type TelegramChat = {
